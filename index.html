@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaseVault — Secure DMS & Asset Register</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F6F2E9',
+            borderWarm: '#E6DFD1',
+            charcoal: '#1A1814',
+            muted: '#6E675C',
+            gold: '#E0AC4F',
+            goldHover: '#D49D3D',
+            amberTint: '#FBF3E1',
+            amberText: '#7C5A18',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F6F2E9;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23e5decb' stroke-width='1.5' opacity='0.55' transform='rotate(-20 60 60)'%3E%3Crect x='22' y='40' width='28' height='18' rx='3'/%3E%3Cpath d='M22 46h28'/%3E%3Crect x='74' y='74' width='28' height='18' rx='3'/%3E%3Cpath d='M74 80h28'/%3E%3C/g%3E%3C/svg%3E");
+      color: #1A1814;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 100%;
+      min-height: 100vh;
+      margin: 0 auto;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: transparent;
+      transition: max-width 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    body.mobile-mode .app-shell {
+      max-width: 430px;
+      background-color: #F6F2E9;
+      box-shadow: 0 20px 50px rgba(26, 24, 20, 0.14);
+    }
+
+    body.web-mode .app-shell {
+      max-width: 100%;
+      box-shadow: none;
+    }
+
+    @media (max-width: 430px) {
+      .app-shell {
+        box-shadow: none !important;
+        max-width: 100% !important;
+      }
+      .view-toggle-wrap {
+        display: none !important;
+      }
+    }
+
+    .vault-card {
+      background-color: #FFFFFF;
+      border: 1px solid #E6DFD1;
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(26, 24, 20, 0.03);
+    }
+
+    .vault-input {
+      width: 100%;
+      background-color: #FFFFFF;
+      border: 1px solid #E2DACB;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      color: #1A1814;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .vault-input:focus {
+      border-color: #E0AC4F;
+      box-shadow: 0 0 0 3px rgba(224, 172, 79, 0.18);
+    }
+
+    #bottom-nav {
+      width: 100%;
+      transition: max-width 0.25s ease;
+    }
+
+    body.mobile-mode #bottom-nav {
+      max-width: 430px;
+    }
+
+    body.web-mode #bottom-nav {
+      max-width: 100%;
+    }
+
+    .screen-enter {
+      animation: fadeSlide 0.18s ease-out;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="web-mode">
+  <div class="app-shell">
+    <!-- Main Dynamic Screen Container -->
+    <main id="app-content" class="flex-1 pb-24"></main>
+
+    <!-- Sticky Bottom Navigation Bar -->
+    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 bg-[#FBF9F4]/95 backdrop-blur border-t border-borderWarm z-30">
+      <div id="bottom-nav-inner" class="flex items-center justify-around py-2.5 px-4 max-w-[1040px] mx-auto"></div>
+    </nav>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-charcoal text-white text-[13px] font-semibold shadow-lg"></div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4">
+    <div class="bg-white rounded-2xl border border-borderWarm shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h3 class="font-display text-[18px] font-bold text-charcoal">Confirm</h3>
+      <p id="confirm-message" class="text-[14px] text-muted leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button onclick="closeConfirm()" class="px-4 py-2 rounded-xl text-[13px] font-semibold text-charcoal hover:bg-cream">Cancel</button>
+        <button onclick="executeConfirm()" class="px-4 py-2 rounded-xl text-[13px] font-semibold bg-gold hover:bg-goldHover text-charcoal">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Case Picker Modal -->
+  <div id="case-picker-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4">
+    <div class="bg-[#FAF7F0] rounded-2xl border border-borderWarm shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-borderWarm bg-white">
+        <h3 class="font-display text-[17px] font-bold text-charcoal">File under case</h3>
+        <button onclick="closeCasePicker()" class="text-[13px] font-semibold text-muted hover:text-charcoal">Close</button>
+      </div>
+      <div id="case-picker-list" class="overflow-y-auto divide-y divide-borderWarm p-2"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // INITIAL SEED DATA (Matches the exact specification & recording)
+    // =========================================================================
+    const STORAGE_KEY = 'casevault_dms_state_v2';
+    const DOC_CATEGORIES = [
+      'Police report',
+      'Investigation record',
+      'Witness statement',
+      'Charge sheet',
+      'Court filing',
+      'Evidence record',
+      'Forensic report',
+      'Legal notice',
+      'Judgment',
+      'Other'
+    ];
+    const ASSET_STATUSES = ['Available', 'In maintenance', 'Retired', 'Lost'];
+    const FALLBACK_COORDS = '12.90298, 77.51931';
+
+    const INITIAL_STATE = {
+      cases: [
+        {
+          id: 'CV-0238',
+          title: 'Invoice fraud',
+          status: 'Closed',
+          summary: 'The final disposition and supporting correspondence are on file.',
+          updatedAt: 101
+        },
+        {
+          id: 'CV-0246',
+          title: 'Property damage',
+          status: 'Under investigation',
+          summary: 'Reported damage to perimeter fencing and gate.',
+          updatedAt: 102
+        },
+        {
+          id: 'CV-0249',
+          title: 'Commercial lease dispute',
+          status: 'Open',
+          summary: 'Pending review of lease addendum and payment ledger.',
+          updatedAt: 103
+        },
+        {
+          id: 'CV-0254',
+          title: 'Equipment theft',
+          status: 'Open',
+          summary: 'Tools reported missing from locked storage container.',
+          updatedAt: 104
+        },
+        {
+          id: 'CV-0257',
+          title: 'Vehicle theft',
+          status: 'Under investigation',
+          summary: 'The owner reported a vehicle missing from the station car park.',
+          updatedAt: 105
+        },
+        {
+          id: 'CV-0261',
+          title: 'Warehouse break-in',
+          status: 'Open',
+          summary: 'Staff reported a forced entry at the loading bay and missing inventory. The file includes the initial report, scene notes and a witness statement.',
+          updatedAt: 106
+        }
+      ],
+      documents: [
+        {
+          id: 'DOC-101',
+          caseId: 'CV-0257',
+          title: 'Vehicle incident report',
+          category: 'Police report',
+          date: '2026-12-25',
+          notes: 'Vehicle description and last confirmed parking location.',
+          loggedAt: 'Today · 12:42 am',
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: 'Vehicle incident report.pdf',
+              meta: 'application/pdf · 430 KB · SIM-FILE-005'
+            }
+          ]
+        },
+        {
+          id: 'DOC-102',
+          caseId: 'CV-0261',
+          title: 'Initial incident report',
+          category: 'Police report',
+          date: '2026-12-26',
+          notes: 'Initial report from the warehouse manager.',
+          loggedAt: 'Today · 12:42 am',
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: 'Initial incident report.pdf',
+              meta: 'application/pdf · 512 KB · SIM-FILE-004'
+            }
+          ]
+        },
+        {
+          id: 'DOC-103',
+          caseId: 'CV-0261',
+          title: 'Evidence inventory',
+          category: 'Evidence record',
+          date: '2026-12-27',
+          notes: 'Catalogued seals and loading bay lock photos.',
+          loggedAt: 'Today · 12:42 am',
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: 'Evidence inventory.pdf',
+              meta: 'application/pdf · 310 KB · SIM-FILE-003'
+            }
+          ]
+        },
+        {
+          id: 'DOC-104',
+          caseId: 'CV-0261',
+          title: 'Scene examination notes',
+          category: 'Investigation record',
+          date: '2026-12-27',
+          notes: 'Observations of forced entry marks at bay 3.',
+          loggedAt: 'Today · 12:42 am',
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: 'Scene examination notes.pdf',
+              meta: 'application/pdf · 195 KB · SIM-FILE-002'
+            }
+          ]
+        },
+        {
+          id: 'DOC-105',
+          caseId: 'CV-0261',
+          title: 'Witness statement',
+          category: 'Witness statement',
+          date: '2026-12-28',
+          notes: 'Statement from the night-shift guard about the east loading bay.',
+          loggedAt: 'Today · 12:42 am',
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: 'Witness statement – loading bay.pdf',
+              meta: 'application/pdf · 248 KB · SIM-FILE-001'
+            }
+          ]
+        }
+      ],
+      assets: [
+        {
+          id: 'EQ-021',
+          name: 'Field radio',
+          category: 'Communications',
+          serial: 'FR-48219',
+          status: 'In maintenance',
+          notes: 'Battery inspection scheduled.'
+        },
+        {
+          id: 'EQ-014',
+          name: 'Camera kit',
+          category: 'Photography',
+          serial: 'CK-7714',
+          status: 'Available',
+          notes: 'Returned with lens, battery and charger. No damage noted.'
+        }
+      ],
+      summaries: {},
+      activity: []
+    };
+
+    // =========================================================================
+    // STATE & NAVIGATION
+    // =========================================================================
+    let state = loadState();
+    let historyStack = [{ name: 'home', params: {} }];
+    let currentTab = 'cases';
+    let formDirty = false;
+    let tempSelectedCaseId = '';
+    let activeCasePickerCallback = null;
+    let confirmCallback = null;
+    let searchQuery = '';
+    let viewMode = window.innerWidth >= 768 ? 'web' : 'mobile';
+    let tempUpdateLocation = '';
+    let isFindingLocation = false;
+    let tempUpdateStatus = '';
+    let tempUpdateNotes = '';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(INITIAL_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function resetDemo() {
+      showConfirm('Reset all demo data back to the initial state?', () => {
+        state = JSON.parse(JSON.stringify(INITIAL_STATE));
+        saveState();
+        historyStack = [{ name: 'home', params: {} }];
+        currentTab = 'cases';
+        render();
+        showToast('Demo data reset');
+      });
+    }
+
+    function applyViewMode() {
+      document.body.classList.remove('mobile-mode', 'web-mode');
+      document.body.classList.add(viewMode === 'web' ? 'web-mode' : 'mobile-mode');
+    }
+
+    function toggleViewMode() {
+      viewMode = viewMode === 'web' ? 'mobile' : 'web';
+      applyViewMode();
+      render();
+    }
+
+    function navigate(name, params = {}, push = true) {
+      if (['home', 'cases', 'caseDetail', 'docDetail', 'addDoc', 'editDoc', 'addVersion', 'editCase', 'newCase', 'search'].includes(name)) {
+        currentTab = 'cases';
+      } else if (['assets', 'assetDetail', 'updateAsset', 'addAsset', 'editAsset'].includes(name)) {
+        currentTab = 'assets';
+      } else if (name === 'activity') {
+        currentTab = 'activity';
+      }
+      if (push) {
+        historyStack.push({ name, params });
+      } else {
+        historyStack[historyStack.length - 1] = { name, params };
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      render();
+    }
+
+    function switchTab(tab) {
+      formDirty = false;
+      currentTab = tab;
+      if (tab === 'cases') historyStack = [{ name: 'home', params: {} }];
+      if (tab === 'assets') historyStack = [{ name: 'assets', params: {} }];
+      if (tab === 'activity') historyStack = [{ name: 'activity', params: {} }];
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      render();
+    }
+
+    function goBack() {
+      if (formDirty) {
+        showConfirm('Discard unsaved changes?', () => {
+          formDirty = false;
+          performGoBack();
+        });
+        return;
+      }
+      performGoBack();
+    }
+
+    function performGoBack() {
+      if (historyStack.length > 1) {
+        historyStack.pop();
+        render();
+      } else {
+        switchTab('cases');
+      }
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function formatNowTime() {
+      const d = new Date();
+      let h = d.getHours();
+      const m = pad2(d.getMinutes());
+      const ampm = h >= 12 ? 'pm' : 'am';
+      h = h % 12 || 12;
+      return `${h}:${m} ${ampm}`;
+    }
+
+    function formatDateNice(iso) {
+      if (!iso) return '—';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
+    }
+
+    function getOpenCasesCount() {
+      return state.cases.filter(c => c.status !== 'Closed').length;
+    }
+
+    function getTotalDocCount() {
+      return state.documents.length;
+    }
+
+    function getDocsForCase(caseId) {
+      return state.documents.filter(d => d.caseId === caseId);
+    }
+
+    function logActivity(type, title, subtitle) {
+      state.activity.unshift({
+        id: 'ACT-' + Date.now(),
+        type,
+        title,
+        subtitle,
+        time: formatNowTime()
+      });
+      saveState();
+    }
+
+    function getStatusBadge(status) {
+      const map = {
+        'Available': 'bg-[#E9F5EC] text-[#1E6B38]',
+        'In maintenance': 'bg-[#FBF3E1] text-[#8B6217]',
+        'Retired': 'bg-[#EFECE6] text-[#5C574D]',
+        'Lost': 'bg-[#FBEAE8] text-[#9A2E25]',
+        'Open': 'bg-[#EBF2FA] text-[#1F4F82]',
+        'Under investigation': 'bg-[#FBF3E1] text-[#8B6217]',
+        'Closed': 'bg-[#EFECE6] text-[#5C574D]'
+      };
+      const cls = map[status] || 'bg-[#EFECE6] text-[#5C574D]';
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${cls}">${escapeHtml(status)}</span>`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function showConfirm(msg, cb) {
+      document.getElementById('confirm-message').textContent = msg;
+      confirmCallback = cb;
+      const m = document.getElementById('confirm-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeConfirm() {
+      const m = document.getElementById('confirm-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    function executeConfirm() {
+      const cb = confirmCallback;
+      closeConfirm();
+      if (cb) cb();
+    }
+
+    function openCasePicker(selectedId, cb) {
+      activeCasePickerCallback = cb;
+      const list = document.getElementById('case-picker-list');
+      list.innerHTML = state.cases.map(c => `
+        <button onclick="selectPickerCase('${c.id}')" class="w-full px-4 py-3 text-left flex items-center justify-between hover:bg-white rounded-xl transition-colors">
+          <div>
+            <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(c.title)}</div>
+            <div class="text-[12px] text-muted">${escapeHtml(c.id)}</div>
+          </div>
+          ${c.id === selectedId ? `<span class="text-[12px] font-bold text-amberText">Selected</span>` : `<span class="text-muted text-[18px]">›</span>`}
+        </button>
+      `).join('');
+      const m = document.getElementById('case-picker-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function selectPickerCase(caseId) {
+      if (activeCasePickerCallback) activeCasePickerCallback(caseId);
+      closeCasePicker();
+    }
+
+    function closeCasePicker() {
+      const m = document.getElementById('case-picker-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      activeCasePickerCallback = null;
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function folderStampSvg() {
+      return `
+        <svg width="46" height="28" viewBox="0 0 46 28" fill="none">
+          <rect x="2" y="4" width="42" height="20" rx="4" fill="#F6E5C2" stroke="#D9A84E" stroke-width="1.5"/>
+          <path d="M10 14h26M10 9h14M10 19h18" stroke="#C58F2E" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>`;
+    }
+
+    // =========================================================================
+    // MAIN RENDERER
+    // =========================================================================
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav-inner');
+      const items = [
+        { id: 'cases', label: 'Cases', icon: `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>` },
+        { id: 'assets', label: 'Assets', icon: `<path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>` },
+        { id: 'activity', label: 'Activity', icon: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>` }
+      ];
+      nav.innerHTML = items.map(it => {
+        const active = currentTab === it.id;
+        return `
+          <button onclick="switchTab('${it.id}')" class="flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition-colors ${active ? 'text-charcoal font-bold' : 'text-muted font-medium hover:text-charcoal'}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${active ? '2.2' : '1.8'}" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>
+            <span class="text-[11.5px]">${it.label}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function render() {
+      renderBottomNav();
+      const top = historyStack[historyStack.length - 1] || { name: 'home', params: {} };
+      const container = document.getElementById('app-content');
+      const { name, params: screenParams } = top;
+
+      let html = '';
+      switch (name) {
+        case 'home': html = renderHome(); break;
+        case 'cases': html = renderCasesList(); break;
+        case 'caseDetail': html = renderCaseDetail(screenParams.caseId); break;
+        case 'editCase': html = renderEditCase(screenParams.caseId); break;
+        case 'newCase': html = renderNewCase(); break;
+        case 'docDetail': html = renderDocDetail(screenParams.docId); break;
+        case 'addDoc': html = renderAddEditDoc(null, screenParams.caseId || ''); break;
+        case 'editDoc': html = renderAddEditDoc(screenParams.docId, ''); break;
+        case 'addVersion': html = renderAddVersion(screenParams.docId); break;
+        case 'search': html = renderSearch(); break;
+        case 'assets': html = renderAssets(); break;
+        case 'assetDetail': html = renderAssetDetail(screenParams.assetId); break;
+        case 'updateAsset': html = renderUpdateAsset(screenParams.assetId); break;
+        case 'addAsset': html = renderAddEditAsset(null); break;
+        case 'editAsset': html = renderAddEditAsset(screenParams.assetId); break;
+        case 'activity': html = renderActivity(); break;
+        default: html = renderHome();
+      }
+
+      const contentMax = viewMode === 'web' ? 'max-w-[1040px] mx-auto w-full' : '';
+      container.innerHTML = `<div class="screen-enter ${contentMax}">${html}</div>`;
+    }
+
+    // =========================================================================
+    // 1. HOME (CASES TAB)
+    // =========================================================================
+    function renderHome() {
+      const openCount = getOpenCasesCount();
+      const docCount = getTotalDocCount();
+      const caseCount = state.cases.length;
+      const topCases = state.cases.slice(0, 2);
+      const recentAct = state.activity.slice(0, 2);
+
+      return `
+        <div class="px-5 pt-5 pb-6 space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <h1 class="font-display text-[28px] font-extrabold tracking-tight text-charcoal">CaseVault</h1>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleViewMode()" class="view-toggle-wrap px-3 py-2 bg-white border border-borderWarm rounded-xl text-[12px] font-semibold text-charcoal hover:bg-cream transition-colors">
+                ${viewMode === 'web' ? 'Mobile view' : 'Web view'}
+              </button>
+              <button onclick="navigate('search')" aria-label="Search documents" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal hover:bg-cream transition-colors">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="vault-card p-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase mb-1">CASE REGISTER</div>
+              <div class="font-display text-[36px] font-extrabold text-charcoal leading-tight">${openCount} open cases</div>
+              <div class="text-[13.5px] text-muted mt-1">${docCount} documents across ${caseCount} cases</div>
+            </div>
+            <div class="shrink-0">${folderStampSvg()}</div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-[19px] font-bold text-charcoal">Case files</h2>
+              <button onclick="navigate('cases')" class="text-[13px] font-semibold text-[#9a6f1d] hover:underline">View all ${caseCount}</button>
+            </div>
+            <div class="vault-card divide-y divide-borderWarm">
+              ${topCases.map(c => {
+                const count = getDocsForCase(c.id).length;
+                return `
+                  <button onclick="navigate('caseDetail', {caseId: '${c.id}'})" class="w-full px-4 py-3.5 text-left flex items-center justify-between hover:bg-[#FAF7F0] transition-colors">
+                    <div>
+                      <div class="text-[15px] font-bold text-charcoal">${escapeHtml(c.title)}</div>
+                      <div class="text-[12.5px] text-muted mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.status)}</div>
+                    </div>
+                    <div class="flex items-center gap-2 text-[13px] font-medium text-muted">
+                      <span>${count} ${count === 1 ? 'doc' : 'docs'}</span>
+                      <span class="text-[18px]">›</span>
+                    </div>
+                  </button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-[19px] font-bold text-charcoal">Recent activity</h2>
+              <button onclick="switchTab('activity')" class="text-[13px] font-semibold text-[#9a6f1d] hover:underline">View log</button>
+            </div>
+            ${recentAct.length ? `
+              <div class="vault-card divide-y divide-borderWarm">
+                ${recentAct.map(a => `
+                  <div class="px-4 py-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="text-[14px] font-bold text-charcoal truncate">${escapeHtml(a.title)}</div>
+                      <div class="text-[12px] text-muted truncate">${escapeHtml(a.subtitle)}</div>
+                    </div>
+                    <div class="text-[12px] text-muted whitespace-nowrap">${escapeHtml(a.time)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<div class="text-[13.5px] text-muted px-1 py-2">No activity yet.</div>`}
+          </div>
+
+          <button onclick="openAddDoc('')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors shadow-sm">
+            + Add document
+          </button>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 2. CASE FILES LIST
+    // =========================================================================
+    function renderCasesList() {
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <h1 class="font-display text-[22px] font-extrabold text-charcoal">Case files</h1>
+            </div>
+            <button onclick="navigate('newCase')" class="px-4 py-2 rounded-xl bg-gold hover:bg-goldHover text-charcoal text-[13px] font-semibold">New case</button>
+          </div>
+
+          <div class="vault-card p-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase mb-1">CASE REGISTER</div>
+              <div class="font-display text-[40px] font-extrabold text-charcoal leading-none">${pad2(state.cases.length)}</div>
+              <div class="text-[12.5px] text-muted mt-1">All cases · Most recently updated first</div>
+            </div>
+            ${folderStampSvg()}
+          </div>
+
+          <div class="vault-card divide-y divide-borderWarm overflow-hidden">
+            <div class="px-4 py-2.5 bg-[#FAF7F0] flex items-center justify-between text-[11px] font-bold tracking-[0.08em] text-muted uppercase">
+              <span>CASE / REFERENCE</span>
+              <span>DOCUMENTS</span>
+            </div>
+            ${state.cases.map(c => {
+              const count = getDocsForCase(c.id).length;
+              return `
+                <button onclick="navigate('caseDetail', {caseId: '${c.id}'})" class="w-full px-4 py-3.5 text-left flex items-center justify-between hover:bg-[#FAF7F0] transition-colors">
+                  <div>
+                    <div class="text-[15px] font-bold text-charcoal">${escapeHtml(c.title)}</div>
+                    <div class="text-[12.5px] text-muted mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.status)}</div>
+                  </div>
+                  <div class="flex items-center gap-2 text-[13px] font-medium text-muted">
+                    <span>${count} ${count === 1 ? 'doc' : 'docs'}</span>
+                    <span class="text-[18px]">›</span>
+                  </div>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 3. CASE DETAILS
+    // =========================================================================
+    function renderCaseDetail(caseId) {
+      const c = state.cases.find(x => x.id === caseId);
+      if (!c) return renderCasesList();
+      const docs = getDocsForCase(c.id);
+      const summaryData = state.summaries[c.id];
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="flex items-center gap-3 text-[13px] font-semibold">
+              <button onclick="createAndShareSummary('${c.id}')" class="text-[#9a6f1d] hover:underline">Share summary</button>
+              <button onclick="navigate('editCase', {caseId: '${c.id}'})" class="text-charcoal hover:underline">Edit case</button>
+              <button onclick="deleteCase('${c.id}')" class="text-[#9A2E25] hover:underline">Delete case</button>
+            </div>
+          </div>
+
+          <div class="pt-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">${escapeHtml(c.id)}</span>
+              ${getStatusBadge(c.status)}
+            </div>
+            <h1 class="font-display text-[32px] font-extrabold text-charcoal leading-tight mt-1">${escapeHtml(c.title)}</h1>
+            <div class="mt-3 text-[11px] font-bold tracking-[0.08em] text-muted uppercase">CASE SUMMARY</div>
+            <p class="text-[14px] text-[#3a362e] mt-1 leading-relaxed">${escapeHtml(c.summary)}</p>
+          </div>
+
+          <div class="vault-card p-4 space-y-3">
+            <h2 class="text-[17px] font-bold text-charcoal">Time-limited summary</h2>
+            <div>
+              <label class="block text-[12px] font-semibold text-muted mb-1">Summary expiry</label>
+              <select id="summary-expiry-select" class="vault-input">
+                <option value="24 hours">24 hours</option>
+                <option value="7 days" selected>7 days</option>
+                <option value="30 days">30 days</option>
+              </select>
+            </div>
+            <button onclick="createAndShareSummary('${c.id}')" class="w-full py-3 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[14px] transition-colors">
+              Create and share summary
+            </button>
+            ${summaryData ? `
+              <div class="p-3 rounded-xl bg-amberTint border border-[#e3c47e] space-y-1.5">
+                <div class="text-[12px] font-bold text-amberText">Active summary prepared until ${escapeHtml(summaryData.expiresAt)}</div>
+                <p class="text-[12.5px] text-charcoal leading-relaxed">${escapeHtml(summaryData.text)}</p>
+                <div class="text-[11.5px] font-semibold text-[#7c5a18] bg-[#f8ebd1] px-3 py-2 rounded-lg">Summary copied. The expiry is recorded on this device; copied text cannot be revoked.</div>
+                <button onclick="copySummary('${c.id}')" class="text-[12px] font-semibold text-[#9a6f1d] hover:underline">Copy summary text</button>
+              </div>
+            ` : `
+              <div class="text-[12px] text-muted leading-relaxed">
+                No unexpired summary has been prepared on this device.<br/>
+                Prototype only: this shares a text summary, not a protected link. Expiry is tracked on this device; recipients may retain copied text.
+              </div>
+            `}
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-[18px] font-bold text-charcoal">Attached documents</h2>
+              <span class="px-2 py-0.5 rounded-full bg-[#EFECE6] text-[12px] font-bold text-charcoal">${docs.length}</span>
+            </div>
+            <div class="vault-card divide-y divide-borderWarm overflow-hidden">
+              ${docs.length ? docs.map(d => `
+                <button onclick="navigate('docDetail', {docId: '${d.id}'})" class="w-full px-4 py-3.5 text-left flex items-center justify-between hover:bg-[#FAF7F0] transition-colors">
+                  <div>
+                    <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(d.title)}</div>
+                    <div class="text-[12px] text-muted mt-0.5">${escapeHtml(d.category)} · ${escapeHtml(formatDateNice(d.date))}</div>
+                  </div>
+                  <span class="text-muted text-[18px]">›</span>
+                </button>
+              `).join('') : `<div class="px-4 py-4 text-[13.5px] text-muted">No documents filed yet.</div>`}
+            </div>
+          </div>
+
+          <button onclick="openAddDoc('${c.id}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors">
+            + Add document
+          </button>
+        </div>
+      `;
+    }
+
+    function createAndShareSummary(caseId) {
+      const c = state.cases.find(x => x.id === caseId);
+      if (!c) return;
+      const sel = document.getElementById('summary-expiry-select');
+      const expiry = sel ? sel.value : '7 days';
+      const docs = getDocsForCase(c.id);
+      const summaryText = `CaseVault Summary (${c.id} · ${c.status}): ${c.title} — ${c.summary} Attached records: ${docs.length}.`;
+
+      const now = new Date();
+      const addMs = expiry === '24 hours' ? 86400000 : expiry === '30 days' ? 30 * 86400000 : 7 * 86400000;
+      const exp = new Date(now.getTime() + addMs);
+      const expiresAt = `${pad2(exp.getDate())}/${pad2(exp.getMonth() + 1)}/${exp.getFullYear()}, ${exp.toTimeString().slice(0, 8)}`;
+
+      state.summaries[c.id] = {
+        expiry,
+        expiresAt,
+        text: summaryText,
+        createdAt: formatNowTime()
+      };
+      logActivity('case', 'Summary shared', `${c.id} · Expires in ${expiry}`);
+      copyTextToClipboard(summaryText);
+      render();
+    }
+
+    function copySummary(caseId) {
+      const s = state.summaries[caseId];
+      if (!s) return;
+      copyTextToClipboard(s.text);
+      showToast('Summary copied');
+    }
+
+    function deleteCase(caseId) {
+      showConfirm('Delete this case? This action cannot be undone.', () => {
+        state.cases = state.cases.filter(c => c.id !== caseId);
+        state.documents = state.documents.filter(d => d.caseId !== caseId);
+        logActivity('case', 'Case deleted', caseId);
+        saveState();
+        performGoBack();
+        showToast('Case deleted');
+      });
+    }
+
+    // =========================================================================
+    // 4. EDIT / NEW CASE
+    // =========================================================================
+    function renderEditCase(caseId) {
+      const c = state.cases.find(x => x.id === caseId);
+      if (!c) return renderCasesList();
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">Edit case</h1>
+          </div>
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Status</label>
+              <select id="edit-case-status" onchange="formDirty=true" class="vault-input">
+                ${['Open', 'Under investigation', 'Closed'].map(s => `<option value="${s}" ${c.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Case summary</label>
+              <textarea id="edit-case-summary" oninput="formDirty=true" rows="4" class="vault-input">${escapeHtml(c.summary)}</textarea>
+            </div>
+          </div>
+          <button onclick="saveCaseEdit('${c.id}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px]">Save changes</button>
+        </div>
+      `;
+    }
+
+    function saveCaseEdit(caseId) {
+      const c = state.cases.find(x => x.id === caseId);
+      if (!c) return;
+      c.status = document.getElementById('edit-case-status').value;
+      c.summary = document.getElementById('edit-case-summary').value.trim();
+      c.updatedAt = Date.now();
+      logActivity('case', 'Case updated', `${c.id} · ${c.status}`);
+      formDirty = false;
+      saveState();
+      performGoBack();
+      showToast('Case updated');
+    }
+
+    function renderNewCase() {
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">New case</h1>
+          </div>
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Case title</label>
+              <input id="new-case-title" oninput="formDirty=true" type="text" class="vault-input" placeholder="e.g. Warehouse break-in" />
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Status</label>
+              <select id="new-case-status" class="vault-input">
+                <option value="Open">Open</option>
+                <option value="Under investigation">Under investigation</option>
+                <option value="Closed">Closed</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Case summary</label>
+              <textarea id="new-case-summary" rows="3" class="vault-input" placeholder="Brief summary of the case"></textarea>
+            </div>
+          </div>
+          <button onclick="saveNewCase()" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px]">Create case</button>
+        </div>
+      `;
+    }
+
+    function saveNewCase() {
+      const title = document.getElementById('new-case-title').value.trim();
+      if (!title) { showToast('Enter a case title'); return; }
+      const id = 'CV-' + String(Math.floor(262 + Math.random() * 700));
+      state.cases.unshift({
+        id,
+        title,
+        status: document.getElementById('new-case-status').value,
+        summary: document.getElementById('new-case-summary').value.trim() || 'No summary provided.',
+        updatedAt: Date.now()
+      });
+      logActivity('case', 'Case created', `${id} · ${title}`);
+      formDirty = false;
+      saveState();
+      navigate('caseDetail', { caseId: id }, false);
+      showToast('Case created');
+    }
+
+    // =========================================================================
+    // 5. DOCUMENT DETAILS & VERSIONS
+    // =========================================================================
+    function renderDocDetail(docId) {
+      const d = state.documents.find(x => x.id === docId);
+      if (!d) return renderHome();
+      const parent = state.cases.find(x => x.id === d.caseId);
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="flex items-center gap-3 text-[13px] font-semibold">
+              <button onclick="navigate('addVersion', {docId: '${d.id}'})" class="text-[#9a6f1d] hover:underline">Add revised version</button>
+              <button onclick="navigate('editDoc', {docId: '${d.id}'})" class="text-charcoal hover:underline">Edit</button>
+            </div>
+          </div>
+
+          <div class="pt-1">
+            <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase">DOCUMENT RECORD</div>
+            <h1 class="font-display text-[32px] font-extrabold text-charcoal leading-tight mt-1">${escapeHtml(d.title)}</h1>
+            <div class="grid grid-cols-2 gap-4 mt-3">
+              <div>
+                <div class="text-[10.5px] font-bold text-muted uppercase">CATEGORY</div>
+                <div class="text-[13.5px] font-semibold text-charcoal mt-0.5">${escapeHtml(d.category)}</div>
+              </div>
+              <div>
+                <div class="text-[10.5px] font-bold text-muted uppercase">DOCUMENT DATE</div>
+                <div class="text-[13.5px] font-semibold text-charcoal mt-0.5">${escapeHtml(formatDateNice(d.date))}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${d.versions.slice().reverse().map(v => `
+              <div class="vault-card p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[13px] font-bold text-charcoal">Version ${v.version}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-[#EFECE6] text-[11px] font-semibold text-charcoal">${escapeHtml(v.label)}</span>
+                </div>
+                <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase">SIMULATED FILE ATTACHMENT</div>
+                <div class="text-[14px] font-bold text-charcoal mt-0.5">${escapeHtml(v.fileName)}</div>
+                <div class="text-[12px] text-muted mt-0.5">${escapeHtml(v.meta)}</div>
+                <div class="text-[11.5px] text-muted mt-1">File bytes are not stored or opened in this prototype.</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="vault-card p-4">
+            <div class="text-[15px] font-bold text-charcoal mb-1">Intake notes</div>
+            <div class="text-[13.5px] text-[#3a362e]">${escapeHtml(d.notes || 'No notes recorded.')}</div>
+            <div class="text-[11.5px] text-muted mt-1.5">Logged · ${escapeHtml(d.loggedAt || formatNowTime())}</div>
+          </div>
+
+          ${parent ? `
+            <button onclick="navigate('caseDetail', {caseId: '${parent.id}'})" class="w-full vault-card p-4 text-left flex items-center justify-between hover:bg-[#FAF7F0]">
+              <div>
+                <div class="text-[10.5px] font-bold text-muted uppercase">Parent case</div>
+                <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(parent.title)}</div>
+                <div class="text-[12px] text-muted">${escapeHtml(parent.id)}</div>
+              </div>
+              <span class="text-muted text-[18px]">›</span>
+            </button>
+          ` : ''}
+
+          <button onclick="deleteDocument('${d.id}')" class="w-full py-2.5 text-[13.5px] font-semibold text-[#9A2E25] hover:underline">Delete document</button>
+        </div>
+      `;
+    }
+
+    function deleteDocument(docId) {
+      showConfirm('Delete this document record?', () => {
+        const d = state.documents.find(x => x.id === docId);
+        state.documents = state.documents.filter(x => x.id !== docId);
+        if (d) logActivity('doc', 'Document deleted', `${d.caseId} · ${d.title}`);
+        saveState();
+        performGoBack();
+        showToast('Document deleted');
+      });
+    }
+
+    function renderAddVersion(docId) {
+      const d = state.documents.find(x => x.id === docId);
+      if (!d) return renderHome();
+      const nextVer = d.versions.length + 1;
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">Add revised version</h1>
+          </div>
+          <div class="vault-card p-4 bg-[#FAF7F0]">
+            <div class="text-[11px] font-bold text-muted uppercase">NEW VERSION · PREVIOUS RECORD RETAINED</div>
+            <div class="text-[16px] font-bold text-charcoal mt-0.5">Version ${nextVer} of ${escapeHtml(d.title)}</div>
+          </div>
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Revised file name · simulated attachment</label>
+              <input id="rev-filename" type="text" class="vault-input" placeholder="For example, witness-statement-revised.pdf" />
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Category</label>
+              <select id="rev-category" class="vault-input">
+                ${DOC_CATEGORIES.map(cat => `<option value="${cat}" ${d.category === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <button onclick="saveRevisedVersion('${d.id}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px]">Save new version</button>
+        </div>
+      `;
+    }
+
+    function saveRevisedVersion(docId) {
+      const d = state.documents.find(x => x.id === docId);
+      if (!d) return;
+      const fileName = document.getElementById('rev-filename').value.trim();
+      if (!fileName) { showToast('Enter the revised file name.'); return; }
+      const nextVer = d.versions.length + 1;
+      d.category = document.getElementById('rev-category').value;
+      d.versions.push({
+        version: nextVer,
+        label: 'Revised',
+        fileName,
+        meta: `application/pdf · 290 KB · SIM-FILE-V${nextVer}`
+      });
+      logActivity('doc', 'Document version added', `${d.caseId} · ${d.title} · Version ${nextVer}`);
+      saveState();
+      performGoBack();
+      showToast(`Version ${nextVer} saved`);
+    }
+
+    // =========================================================================
+    // 6. ADD / EDIT DOCUMENT
+    // =========================================================================
+    function openAddDoc(caseId) {
+      tempSelectedCaseId = caseId || (state.cases[0] ? state.cases[0].id : '');
+      formDirty = false;
+      navigate('addDoc', { caseId: tempSelectedCaseId });
+    }
+
+    function renderAddEditDoc(docId, presetCaseId) {
+      const isEdit = !!docId;
+      const d = isEdit ? state.documents.find(x => x.id === docId) : null;
+      if (isEdit && d) tempSelectedCaseId = d.caseId;
+      else if (presetCaseId && !tempSelectedCaseId) tempSelectedCaseId = presetCaseId;
+      const selectedCase = state.cases.find(c => c.id === tempSelectedCaseId);
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">${isEdit ? 'Edit document' : 'Add document'}</h1>
+          </div>
+
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[11.5px] font-bold tracking-[0.06em] text-muted uppercase mb-1.5">FILE UNDER CASE</label>
+              <button type="button" onclick="openCasePicker('${tempSelectedCaseId}', (cid)=>{ tempSelectedCaseId=cid; formDirty=true; render(); })" class="vault-input text-left flex items-center justify-between">
+                <span>${selectedCase ? `${escapeHtml(selectedCase.title)} (${escapeHtml(selectedCase.id)})` : 'Choose...'}</span>
+                <span class="text-muted">⌄</span>
+              </button>
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Document title</label>
+              <input id="doc-title" oninput="formDirty=true" type="text" class="vault-input" value="${isEdit ? escapeHtml(d.title) : ''}" placeholder="Enter document title" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Category</label>
+                <select id="doc-category" onchange="formDirty=true" class="vault-input">
+                  ${DOC_CATEGORIES.map(cat => `<option value="${cat}" ${(isEdit ? d.category : 'Other') === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Document date</label>
+                <input id="doc-date" oninput="formDirty=true" type="date" class="vault-input" value="${isEdit ? escapeHtml(d.date) : '2026-12-29'}" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Notes · Optional</label>
+              <textarea id="doc-notes" oninput="formDirty=true" rows="3" class="vault-input" placeholder="Add intake notes">${isEdit ? escapeHtml(d.notes) : ''}</textarea>
+            </div>
+          </div>
+
+          <div id="doc-error" class="hidden p-3 rounded-xl bg-amberTint border border-[#e3c47e] text-amberText text-[13px] font-semibold">
+            Choose a case and enter a document title.
+          </div>
+
+          <p class="text-[12px] text-muted px-1">Use the date on the document, not the date it's filed.</p>
+
+          <button onclick="saveDocument('${isEdit ? d.id : ''}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors">
+            Save document
+          </button>
+        </div>
+      `;
+    }
+
+    function saveDocument(docId) {
+      const title = document.getElementById('doc-title').value.trim();
+      const category = document.getElementById('doc-category').value;
+      const date = document.getElementById('doc-date').value;
+      const notes = document.getElementById('doc-notes').value.trim();
+
+      if (!title || !tempSelectedCaseId) {
+        const err = document.getElementById('doc-error');
+        if (err) err.classList.remove('hidden');
+        showToast('Choose a case and enter a document title.');
+        return;
+      }
+
+      if (docId) {
+        const d = state.documents.find(x => x.id === docId);
+        if (d) {
+          d.caseId = tempSelectedCaseId;
+          d.title = title;
+          d.category = category;
+          d.date = date;
+          d.notes = notes;
+          logActivity('doc', 'Document updated', `${tempSelectedCaseId} · ${title}`);
+          formDirty = false;
+          saveState();
+          performGoBack();
+          showToast('Document updated');
+        }
+      } else {
+        const id = 'DOC-' + Date.now();
+        state.documents.unshift({
+          id,
+          caseId: tempSelectedCaseId,
+          title,
+          category,
+          date,
+          notes,
+          loggedAt: `Today · ${formatNowTime()}`,
+          versions: [
+            {
+              version: 1,
+              label: 'Original',
+              fileName: `${title}.pdf`,
+              meta: `application/pdf · 256 KB · SIM-${String(Math.floor(100 + Math.random() * 899))}`
+            }
+          ]
+        });
+        logActivity('doc', 'Document filed', `${tempSelectedCaseId} · ${title}`);
+        formDirty = false;
+        saveState();
+        navigate('docDetail', { docId: id }, false);
+        showToast('Document filed');
+      }
+    }
+
+    // =========================================================================
+    // 7. SEARCH DOCUMENTS
+    // =========================================================================
+    function renderSearch() {
+      const q = searchQuery.trim().toLowerCase();
+      const matches = state.documents.filter(d =>
+        !q ||
+        d.title.toLowerCase().includes(q) ||
+        d.caseId.toLowerCase().includes(q) ||
+        (d.notes && d.notes.toLowerCase().includes(q))
+      );
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">Search documents</h1>
+          </div>
+
+          <input id="search-input" type="text" value="${escapeHtml(searchQuery)}" oninput="searchQuery=this.value;render();setTimeout(()=>{const i=document.getElementById('search-input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},0);" class="vault-input py-3" placeholder="Search by case reference, document title or notes..." />
+
+          <div class="vault-card p-4">
+            <div class="text-[11px] font-bold text-muted uppercase">DOCUMENT INDEX</div>
+            <div class="font-display text-[28px] font-extrabold text-charcoal">${matches.length} documents</div>
+          </div>
+
+          <div class="vault-card divide-y divide-borderWarm overflow-hidden">
+            ${matches.length ? matches.map(d => `
+              <button onclick="navigate('docDetail', {docId: '${d.id}'})" class="w-full px-4 py-3.5 text-left flex items-center justify-between hover:bg-[#FAF7F0]">
+                <div>
+                  <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(d.title)}</div>
+                  <div class="text-[12px] text-muted mt-0.5">${escapeHtml(d.caseId)} · ${escapeHtml(d.category)} · ${escapeHtml(formatDateNice(d.date))}</div>
+                </div>
+                <span class="text-muted text-[18px]">›</span>
+              </button>
+            `).join('') : `<div class="px-4 py-6 text-center text-[13.5px] text-muted">No matching documents.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. ASSETS TAB
+    // =========================================================================
+    function renderAssets() {
+      const avail = state.assets.filter(a => a.status === 'Available').length;
+      const maint = state.assets.filter(a => a.status === 'In maintenance').length;
+      const latestAssetAct = state.activity.find(x => x.type === 'asset');
+
+      return `
+        <div class="px-5 pt-5 pb-8 space-y-5">
+          <div class="flex items-center justify-between">
+            <h1 class="font-display text-[28px] font-extrabold text-charcoal">Assets</h1>
+            <button onclick="navigate('addAsset')" class="px-4 py-2 rounded-xl bg-gold hover:bg-goldHover text-charcoal text-[13px] font-semibold">+ Add asset</button>
+          </div>
+
+          <div class="vault-card p-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase mb-1">EQUIPMENT REGISTER</div>
+              <div class="font-display text-[36px] font-extrabold text-charcoal leading-tight">${state.assets.length} assets</div>
+              <div class="text-[13px] text-muted mt-1">• ${avail} available &nbsp; • ${maint} in maintenance</div>
+            </div>
+            ${folderStampSvg()}
+          </div>
+
+          <div class="space-y-3">
+            <h2 class="text-[19px] font-bold text-charcoal">Equipment</h2>
+            ${state.assets.map(a => `
+              <button onclick="navigate('assetDetail', {assetId: '${a.id}'})" class="w-full vault-card p-4 text-left flex items-center gap-4 hover:bg-[#FAF7F0] transition-colors">
+                <div class="w-14 h-14 rounded-xl bg-[#f1eee7] flex items-center justify-center text-[#5c574d] shrink-0">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[16px] font-bold text-charcoal truncate">${escapeHtml(a.name)}</div>
+                  <div class="text-[12.5px] text-muted truncate">${escapeHtml(a.id)} · ${escapeHtml(a.category)}</div>
+                  <div class="mt-1.5">${getStatusBadge(a.status)}</div>
+                </div>
+                <span class="text-muted text-[20px]">›</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div>
+            <h2 class="text-[18px] font-bold text-charcoal mb-2">Latest movement</h2>
+            ${latestAssetAct ? `
+              <div class="vault-card p-4 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[14px] font-bold text-charcoal">${escapeHtml(latestAssetAct.title)}</div>
+                  <div class="text-[12px] text-muted truncate">${escapeHtml(latestAssetAct.subtitle)}</div>
+                </div>
+                <span class="text-[12px] text-muted whitespace-nowrap">${escapeHtml(latestAssetAct.time)}</span>
+              </div>
+            ` : `<div class="text-[13.5px] text-muted px-1">No equipment activity yet.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. ASSET DETAILS & UPDATE ASSET
+    // =========================================================================
+    function renderAssetDetail(assetId) {
+      const a = state.assets.find(x => x.id === assetId);
+      if (!a) return renderAssets();
+      const latestAct = state.activity.find(x => x.type === 'asset' && x.subtitle && x.subtitle.includes(a.id));
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">Asset details</h1>
+          </div>
+
+          <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase pt-1">EQUIPMENT REGISTER</div>
+          <h2 class="font-display text-[36px] font-extrabold text-charcoal leading-tight">${escapeHtml(a.name)}</h2>
+
+          <div class="vault-card overflow-hidden">
+            <div class="h-44 bg-[#f1eee7] flex items-center justify-center text-[#5c574d]">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
+            </div>
+            <div class="px-4 py-3 flex items-center justify-between border-t border-borderWarm">
+              <span class="text-[13.5px] font-bold text-charcoal">${escapeHtml(a.category)}</span>
+              ${getStatusBadge(a.status)}
+            </div>
+          </div>
+
+          <div class="vault-card p-4 grid grid-cols-2 gap-4">
+            <div>
+              <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase mb-1">ASSET ID</div>
+              <div class="text-[14.5px] font-bold text-charcoal break-all">${escapeHtml(a.id)}</div>
+            </div>
+            <div>
+              <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase mb-1">SERIAL NUMBER</div>
+              <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(a.serial || '—')}</div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[18px] font-bold text-charcoal mb-2">Equipment notes</h3>
+            <div class="vault-card p-4 text-[14px] text-[#3a362e]">
+              ${escapeHtml(a.notes || 'No notes recorded.')}
+            </div>
+          </div>
+
+          ${latestAct ? `
+            <div>
+              <h3 class="text-[18px] font-bold text-charcoal mb-2">Latest activity</h3>
+              <div class="vault-card p-4">
+                <div class="text-[14px] font-bold text-charcoal">${escapeHtml(latestAct.title)}</div>
+                <div class="text-[12.5px] text-muted mt-1 leading-relaxed">${escapeHtml(latestAct.subtitle)}</div>
+              </div>
+            </div>
+          ` : ''}
+
+          <button onclick="openUpdateAsset('${a.id}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors">
+            Update asset
+          </button>
+        </div>
+      `;
+    }
+
+    function openUpdateAsset(assetId) {
+      const a = state.assets.find(x => x.id === assetId);
+      if (!a) return;
+      tempUpdateStatus = a.status;
+      tempUpdateNotes = a.notes || '';
+      tempUpdateLocation = '';
+      isFindingLocation = false;
+      navigate('updateAsset', { assetId });
+    }
+    window.openUpdateAsset = openUpdateAsset;
+
+    function renderUpdateAsset(assetId) {
+      const a = state.assets.find(x => x.id === assetId);
+      if (!a) return renderAssets();
+
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">Update asset</h1>
+          </div>
+
+          <div class="vault-card p-4 flex items-center gap-3.5">
+            <div class="w-14 h-14 rounded-xl bg-[#f1eee7] border border-borderWarm flex items-center justify-center text-[#5c574d] shrink-0">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase">ASSET ${escapeHtml(a.id)}</div>
+              <div class="font-display text-[22px] font-extrabold text-charcoal truncate">${escapeHtml(a.name)}</div>
+              <div class="text-[12.5px] text-muted">${escapeHtml(a.category)}</div>
+            </div>
+          </div>
+
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Status</label>
+              <div class="flex items-center gap-2.5">
+                <span class="text-[12.5px] font-semibold text-muted whitespace-nowrap">${escapeHtml(a.status)} →</span>
+                <select id="upd-status" onchange="tempUpdateStatus=this.value;formDirty=true;" class="vault-input">
+                  ${ASSET_STATUSES.map(s => `<option value="${s}" ${tempUpdateStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Maintenance note</label>
+              <textarea id="upd-notes" oninput="tempUpdateNotes=this.value;formDirty=true;" rows="3" class="vault-input" placeholder="Record an inspection or service note">${escapeHtml(tempUpdateNotes)}</textarea>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-[12.5px] font-semibold text-charcoal">Location</label>
+                <span class="text-[11.5px] text-muted">Optional</span>
+              </div>
+              ${tempUpdateLocation ? `
+                <div class="vault-input flex items-center justify-between bg-[#faf8f4]">
+                  <span class="font-semibold text-[13.5px] text-charcoal">${escapeHtml(tempUpdateLocation)}</span>
+                  <button type="button" onclick="tempUpdateLocation='';render();" class="text-muted hover:text-charcoal font-bold px-1">×</button>
+                </div>
+              ` : `
+                <button type="button" onclick="attachCurrentLocation()" class="w-full vault-input flex items-center gap-2 text-left hover:bg-[#faf8f4] transition-colors">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+                  <span class="font-semibold text-[13.5px] text-charcoal">${isFindingLocation ? 'Finding location...' : 'Attach current location'}</span>
+                </button>
+              `}
+              <p class="text-[11.5px] text-muted mt-1.5">Adds your device's current location to this update only.</p>
+            </div>
+
+            <div class="text-[12px] text-muted pt-2 border-t border-borderWarm">
+              Saving adds this update to the asset's activity log.
+            </div>
+          </div>
+
+          <button onclick="navigate('editAsset', {assetId: '${a.id}'})" class="w-full py-2 text-[14px] font-semibold text-charcoal hover:underline">Edit equipment details</button>
+
+          <button onclick="saveAssetUpdate('${a.id}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors">
+            Save changes
+          </button>
+        </div>
+      `;
+    }
+
+    function attachCurrentLocation() {
+      isFindingLocation = true;
+      render();
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            tempUpdateLocation = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+            isFindingLocation = false;
+            formDirty = true;
+            render();
+          },
+          () => {
+            tempUpdateLocation = FALLBACK_COORDS;
+            isFindingLocation = false;
+            formDirty = true;
+            render();
+          },
+          { timeout: 3500 }
+        );
+      } else {
+        setTimeout(() => {
+          tempUpdateLocation = FALLBACK_COORDS;
+          isFindingLocation = false;
+          formDirty = true;
+          render();
+        }, 600);
+      }
+    }
+    window.attachCurrentLocation = attachCurrentLocation;
+
+    function saveAssetUpdate(assetId) {
+      const a = state.assets.find(x => x.id === assetId);
+      if (!a) return;
+      const oldStatus = a.status;
+      a.status = tempUpdateStatus || a.status;
+      a.notes = tempUpdateNotes;
+      const locPart = tempUpdateLocation ? ` · Location: ${tempUpdateLocation}` : '';
+      const notePart = a.notes ? ` · ${a.notes}` : '';
+      logActivity('asset', 'Asset updated', `${a.id} · ${a.name} · ${oldStatus} → ${a.status}${notePart}${locPart}`);
+      formDirty = false;
+      saveState();
+      performGoBack();
+      showToast('Asset updated');
+    }
+    window.saveAssetUpdate = saveAssetUpdate;
+
+    // =========================================================================
+    // 10. ADD / EDIT ASSET
+    // =========================================================================
+    function renderAddEditAsset(assetId) {
+      const isEdit = !!assetId;
+      const a = isEdit ? state.assets.find(x => x.id === assetId) : null;
+      return `
+        <div class="px-5 pt-4 pb-8 space-y-4">
+          <div class="flex items-center gap-3">
+            <button onclick="goBack()" class="w-10 h-10 bg-white border border-borderWarm rounded-xl flex items-center justify-center text-charcoal">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h1 class="font-display text-[22px] font-extrabold text-charcoal">${isEdit ? 'Edit asset' : 'Add asset'}</h1>
+          </div>
+          <div class="vault-card p-4 space-y-4">
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Asset name</label>
+              <input id="asset-name" oninput="formDirty=true" type="text" class="vault-input" value="${isEdit ? escapeHtml(a.name) : ''}" placeholder="Enter asset name" />
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Category</label>
+              <input id="asset-category" oninput="formDirty=true" type="text" class="vault-input" value="${isEdit ? escapeHtml(a.category) : ''}" placeholder="Enter equipment category" />
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Serial number</label>
+              <input id="asset-serial" oninput="formDirty=true" type="text" class="vault-input" value="${isEdit ? escapeHtml(a.serial || '') : ''}" placeholder="Optional" />
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1">Status</label>
+              <select id="asset-status" onchange="formDirty=true" class="vault-input">
+                ${ASSET_STATUSES.map(s => `<option value="${s}" ${(isEdit ? a.status : 'Available') === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <button onclick="saveAsset('${isEdit ? a.id : ''}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px]">Save asset</button>
+        </div>
+      `;
+    }
+
+    function saveAsset(assetId) {
+      const name = document.getElementById('asset-name').value.trim();
+      const category = document.getElementById('asset-category').value.trim() || 'General';
+      const serial = document.getElementById('asset-serial').value.trim();
+      const status = document.getElementById('asset-status').value;
+      if (!name) { showToast('Enter an asset name'); return; }
+
+      if (assetId) {
+        const a = state.assets.find(x => x.id === assetId);
+        if (a) {
+          a.name = name;
+          a.category = category;
+          a.serial = serial;
+          a.status = status;
+          logActivity('asset', 'Asset details updated', `${a.id} · ${name}`);
+        }
+      } else {
+        const id = 'EQ-' + String(Math.floor(100 + Math.random() * 899));
+        state.assets.unshift({ id, name, category, serial, status, notes: '' });
+        logActivity('asset', 'Asset registered', `${name} · ${status}`);
+      }
+      formDirty = false;
+      saveState();
+      performGoBack();
+      showToast('Asset saved');
+    }
+
+    // =========================================================================
+    // 11. ACTIVITY LOG
+    // =========================================================================
+    function renderActivity() {
+      return `
+        <div class="px-5 pt-5 pb-8 space-y-5">
+          <div class="flex items-center justify-between">
+            <h1 class="font-display text-[28px] font-extrabold text-charcoal">Activity</h1>
+            <button onclick="resetDemo()" class="px-3.5 py-1.5 rounded-xl bg-white border border-borderWarm text-[12.5px] font-semibold text-charcoal hover:bg-cream">Reset demo</button>
+          </div>
+
+          <div class="vault-card p-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold tracking-[0.08em] text-muted uppercase mb-1">ACTIVITY LOG</div>
+              <div class="font-display text-[32px] font-extrabold text-charcoal leading-tight">Record history</div>
+              <div class="text-[13px] text-muted mt-1">Case, document and asset activity.</div>
+            </div>
+            ${folderStampSvg()}
+          </div>
+
+          ${state.activity.length ? `
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-[15px] font-bold text-charcoal">Today</span>
+                <span class="text-[12.5px] text-muted">${state.activity.length} entries</span>
+              </div>
+              <div class="vault-card divide-y divide-borderWarm overflow-hidden">
+                ${state.activity.map(a => `
+                  <div class="px-4 py-3.5 flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="text-[14.5px] font-bold text-charcoal">${escapeHtml(a.title)}</div>
+                      <div class="text-[12.5px] text-muted mt-0.5 leading-relaxed">${escapeHtml(a.subtitle)}</div>
+                    </div>
+                    <span class="text-[12px] text-muted whitespace-nowrap pt-0.5">${escapeHtml(a.time)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="vault-card p-6 text-center space-y-3">
+              <div class="text-[14px] text-muted">No activity recorded yet.</div>
+              <button onclick="switchTab('cases')" class="px-5 py-2.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal text-[13.5px] font-semibold">Go to Cases</button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // Boot app
+    window.onload = function () {
+      applyViewMode();
+      render();
+    };
+  </script>
+</body>
+</html>
