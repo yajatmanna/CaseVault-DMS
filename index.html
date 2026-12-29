@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -349,6 +350,132 @@
     let tempUpdateStatus = '';
     let tempUpdateNotes = '';
 
+    // =========================================================================
+    // INDEXEDDB FOR REAL FILE UPLOADS (Stores actual file blobs locally)
+    // =========================================================================
+    const FILE_DB_NAME = 'casevault_files_db';
+    const FILE_STORE_NAME = 'files';
+
+    function openFileDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(FILE_DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(FILE_STORE_NAME)) {
+            db.createObjectStore(FILE_STORE_NAME, { keyPath: 'fileKey' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveFileToDB(fileKey, fileObj) {
+      const db = await openFileDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
+        tx.objectStore(FILE_STORE_NAME).put({
+          fileKey,
+          name: fileObj.name,
+          type: fileObj.type || 'application/octet-stream',
+          size: fileObj.size,
+          blob: fileObj
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getFileFromDB(fileKey) {
+      const db = await openFileDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(FILE_STORE_NAME, 'readonly');
+        const req = tx.objectStore(FILE_STORE_NAME).get(fileKey);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function clearAllFilesFromDB() {
+      try {
+        const db = await openFileDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
+          tx.objectStore(FILE_STORE_NAME).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) {}
+    }
+
+    function formatFileSize(bytes) {
+      if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
+      if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    async function openUploadedFile(fileKey) {
+      try {
+        const record = await getFileFromDB(fileKey);
+        if (!record || !record.blob) {
+          showToast('File not found in local storage');
+          return;
+        }
+        const url = URL.createObjectURL(record.blob);
+        window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (e) {
+        showToast('Could not open file');
+      }
+    }
+
+    async function downloadUploadedFile(fileKey) {
+      try {
+        const record = await getFileFromDB(fileKey);
+        if (!record || !record.blob) {
+          showToast('File not found in local storage');
+          return;
+        }
+        const url = URL.createObjectURL(record.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = record.name || 'document';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (e) {
+        showToast('Could not download file');
+      }
+    }
+
+    function onDocFileSelected(input) {
+      const file = input.files && input.files[0];
+      const label = document.getElementById('doc-file-preview');
+      if (file) {
+        if (label) label.textContent = `Selected: ${file.name} (${formatFileSize(file.size)})`;
+        const titleInput = document.getElementById('doc-title');
+        if (titleInput && !titleInput.value.trim()) {
+          titleInput.value = file.name.replace(/\.[^/.]+$/, '');
+        }
+        formDirty = true;
+      } else if (label) {
+        label.textContent = 'No file chosen';
+      }
+    }
+
+    function onRevFileSelected(input) {
+      const file = input.files && input.files[0];
+      const label = document.getElementById('rev-file-preview');
+      const nameInput = document.getElementById('rev-filename');
+      if (file) {
+        if (label) label.textContent = `Selected: ${file.name} (${formatFileSize(file.size)})`;
+        if (nameInput && !nameInput.value.trim()) nameInput.value = file.name;
+      } else if (label) {
+        label.textContent = 'No file chosen';
+      }
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -364,7 +491,8 @@
     }
 
     function resetDemo() {
-      showConfirm('Reset all demo data back to the initial state?', () => {
+      showConfirm('Reset all demo data back to the initial state?', async () => {
+        await clearAllFilesFromDB();
         state = JSON.parse(JSON.stringify(INITIAL_STATE));
         saveState();
         historyStack = [{ name: 'home', params: {} }];
@@ -1022,10 +1150,15 @@
                   <span class="text-[13px] font-bold text-charcoal">Version ${v.version}</span>
                   <span class="px-2 py-0.5 rounded-full bg-[#EFECE6] text-[11px] font-semibold text-charcoal">${escapeHtml(v.label)}</span>
                 </div>
-                <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase">SIMULATED FILE ATTACHMENT</div>
-                <div class="text-[14px] font-bold text-charcoal mt-0.5">${escapeHtml(v.fileName)}</div>
+                <div class="text-[10.5px] font-bold tracking-[0.08em] text-muted uppercase">${v.fileKey ? 'UPLOADED FILE (STORED LOCALLY)' : 'SIMULATED FILE ATTACHMENT'}</div>
+                <div class="text-[14px] font-bold text-charcoal mt-0.5 break-all">${escapeHtml(v.fileName)}</div>
                 <div class="text-[12px] text-muted mt-0.5">${escapeHtml(v.meta)}</div>
-                <div class="text-[11.5px] text-muted mt-1">File bytes are not stored or opened in this prototype.</div>
+                ${v.fileKey ? `
+                  <div class="flex items-center gap-2 mt-3">
+                    <button onclick="openUploadedFile('${v.fileKey}')" class="px-3.5 py-2 rounded-xl bg-gold hover:bg-goldHover text-charcoal text-[12.5px] font-semibold transition-colors">Open / View</button>
+                    <button onclick="downloadUploadedFile('${v.fileKey}')" class="px-3.5 py-2 rounded-xl bg-[#FAF7F0] border border-borderWarm text-charcoal text-[12.5px] font-semibold hover:bg-cream transition-colors">Download</button>
+                  </div>
+                ` : `<div class="text-[11.5px] text-muted mt-1">Demo seed record. Upload a real file to view or download it.</div>`}
               </div>
             `).join('')}
           </div>
@@ -1081,7 +1214,12 @@
           </div>
           <div class="vault-card p-4 space-y-4">
             <div>
-              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Revised file name · simulated attachment</label>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Upload revised file (PDF, image, doc)</label>
+              <input id="rev-file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt" onchange="onRevFileSelected(this)" class="block w-full text-[13px] text-muted file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-[12.5px] file:font-semibold file:bg-gold file:text-charcoal hover:file:bg-goldHover cursor-pointer" />
+              <div id="rev-file-preview" class="text-[12px] text-muted mt-1.5">No file chosen</div>
+            </div>
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Revised file name</label>
               <input id="rev-filename" type="text" class="vault-input" placeholder="For example, witness-statement-revised.pdf" />
             </div>
             <div>
@@ -1096,18 +1234,34 @@
       `;
     }
 
-    function saveRevisedVersion(docId) {
+    async function saveRevisedVersion(docId) {
       const d = state.documents.find(x => x.id === docId);
       if (!d) return;
-      const fileName = document.getElementById('rev-filename').value.trim();
-      if (!fileName) { showToast('Enter the revised file name.'); return; }
+      const fileInput = document.getElementById('rev-file-input');
+      const fileObj = fileInput && fileInput.files ? fileInput.files[0] : null;
+      const typedName = document.getElementById('rev-filename').value.trim();
+      const fileName = typedName || (fileObj ? fileObj.name : '');
+      if (!fileName) { showToast('Upload a file or enter the revised file name.'); return; }
       const nextVer = d.versions.length + 1;
+      let fileKey = null;
+      let meta = `application/pdf · 290 KB · SIM-FILE-V${nextVer}`;
+      if (fileObj) {
+        fileKey = `FILE-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        try {
+          await saveFileToDB(fileKey, fileObj);
+          meta = `${fileObj.type || 'file'} · ${formatFileSize(fileObj.size)}`;
+        } catch (e) {
+          fileKey = null;
+          showToast('Saved metadata (browser blocked file storage)');
+        }
+      }
       d.category = document.getElementById('rev-category').value;
       d.versions.push({
         version: nextVer,
         label: 'Revised',
         fileName,
-        meta: `application/pdf · 290 KB · SIM-FILE-V${nextVer}`
+        meta,
+        fileKey
       });
       logActivity('doc', 'Document version added', `${d.caseId} · ${d.title} · Version ${nextVer}`);
       saveState();
@@ -1168,22 +1322,15 @@
               <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Notes · Optional</label>
               <textarea id="doc-notes" oninput="formDirty=true" rows="3" class="vault-input" placeholder="Add intake notes">${isEdit ? escapeHtml(d.notes) : ''}</textarea>
             </div>
+            ${!isEdit ? `
+            <div>
+              <label class="block text-[12.5px] font-semibold text-charcoal mb-1.5">Attach real file (PDF, image, doc) · Optional</label>
+              <input id="doc-file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt" onchange="onDocFileSelected(this)" class="block w-full text-[13px] text-muted file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-[12.5px] file:font-semibold file:bg-gold file:text-charcoal hover:file:bg-goldHover cursor-pointer" />
+              <div id="doc-file-preview" class="text-[12px] text-muted mt-1.5">Stored locally in your browser via IndexedDB</div>
+            </div>
+            ` : ''}
           </div>
-
-          <div id="doc-error" class="hidden p-3 rounded-xl bg-amberTint border border-[#e3c47e] text-amberText text-[13px] font-semibold">
-            Choose a case and enter a document title.
-          </div>
-
-          <p class="text-[12px] text-muted px-1">Use the date on the document, not the date it's filed.</p>
-
-          <button onclick="saveDocument('${isEdit ? d.id : ''}')" class="w-full py-3.5 rounded-xl bg-gold hover:bg-goldHover text-charcoal font-semibold text-[15px] transition-colors">
-            Save document
-          </button>
-        </div>
-      `;
-    }
-
-    function saveDocument(docId) {
+    async function saveDocument(docId) {
       const title = document.getElementById('doc-title').value.trim();
       const category = document.getElementById('doc-category').value;
       const date = document.getElementById('doc-date').value;
@@ -1212,6 +1359,24 @@
         }
       } else {
         const id = 'DOC-' + Date.now();
+        const fileInput = document.getElementById('doc-file-input');
+        const fileObj = fileInput && fileInput.files ? fileInput.files[0] : null;
+        let fileKey = null;
+        let fileName = `${title}.pdf`;
+        let meta = `application/pdf · 256 KB · SIM-${String(Math.floor(100 + Math.random() * 899))}`;
+
+        if (fileObj) {
+          fileKey = `FILE-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+          fileName = fileObj.name;
+          meta = `${fileObj.type || 'file'} · ${formatFileSize(fileObj.size)}`;
+          try {
+            await saveFileToDB(fileKey, fileObj);
+          } catch (e) {
+            fileKey = null;
+            showToast('Saved metadata (browser blocked file storage)');
+          }
+        }
+
         state.documents.unshift({
           id,
           caseId: tempSelectedCaseId,
@@ -1224,8 +1389,9 @@
             {
               version: 1,
               label: 'Original',
-              fileName: `${title}.pdf`,
-              meta: `application/pdf · 256 KB · SIM-${String(Math.floor(100 + Math.random() * 899))}`
+              fileName,
+              meta,
+              fileKey
             }
           ]
         });
@@ -1233,7 +1399,7 @@
         formDirty = false;
         saveState();
         navigate('docDetail', { docId: id }, false);
-        showToast('Document filed');
+        showToast(fileKey ? 'Document uploaded & filed' : 'Document filed');
       }
     }
 
@@ -1654,3 +1820,4 @@
   </script>
 </body>
 </html>
+```
